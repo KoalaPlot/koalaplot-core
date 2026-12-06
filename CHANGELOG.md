@@ -15,7 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   automatically. Without it, the shapes estimate the geometry from the bar size as before.
 
 ### Changed
-- update AGP to 9.5.1, Kotlin to 2.4.21, and bump compileSdk to 37
+- update AGP to 9.5.3, Kotlin to 2.5.0, Compose Multiplatform to 1.13.0, and bump compileSdk to 37.1
 - The parameters of `VerticalBarComposable` and `HorizontalBarComposable` are named and documented in the
   order in which the bar plots pass them: the index of the data point, then the index of the bar within its
   group or stack.

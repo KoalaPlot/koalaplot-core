@@ -25,7 +25,13 @@ kotlin {
 
     android {
         namespace = "io.github.koalaplot"
-        compileSdk = 37
+
+        compileSdk {
+            version = release(37) {
+                minorApiLevel = 2
+            }
+        }
+
         minSdk = 24
 
         withHostTest {}
