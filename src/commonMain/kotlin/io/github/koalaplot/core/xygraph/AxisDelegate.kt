@@ -136,8 +136,10 @@ internal class AxisDelegate<T> private constructor(
     /**
      * Draws the Axis to fill the full width (for horizontal axis) or height (for vertical axis)
      * of the DrawScope.
+     *
+     * @param mirrored If true, the axis is mirrored horizontally, e.g. for a vertical axis on the right of a graph.
      */
-    fun DrawScope.drawAxis() {
+    fun DrawScope.drawAxis(mirrored: Boolean = false) {
         val sizeInline = if (orientation == AxisOrientation.Vertical) {
             size.height
         } else {
@@ -149,6 +151,9 @@ internal class AxisDelegate<T> private constructor(
         // The axis is drawn as a vertical axis at x=0 with ticks to the right,
         // then transforms are applied for tick position and horizontal orientation
         withTransform({
+            if (mirrored) {
+                scale(-1f, 1f)
+            }
             if (orientation == AxisOrientation.Horizontal) {
                 @Suppress("MagicNumber")
                 rotate(-90f, pivot = Offset(0f, 0f)) // rotate to horizontal
@@ -201,8 +206,16 @@ internal class AxisDelegate<T> private constructor(
     }
 }
 
+/**
+ * Draws the axis line and ticks of [delegate].
+ *
+ * @param mirrored If true, the axis is mirrored horizontally, e.g. for a vertical axis on the right of a graph.
+ */
 @Composable
-internal fun <T> Axis(delegate: AxisDelegate<T>) {
+internal fun <T> Axis(
+    delegate: AxisDelegate<T>,
+    mirrored: Boolean = false,
+) {
     Canvas(
         modifier = if (delegate.orientation == AxisOrientation.Vertical) {
             Modifier.fillMaxHeight().width(delegate.thicknessDp)
@@ -211,7 +224,7 @@ internal fun <T> Axis(delegate: AxisDelegate<T>) {
         },
     ) {
         with(delegate) {
-            drawAxis()
+            drawAxis(mirrored)
         }
     }
 }

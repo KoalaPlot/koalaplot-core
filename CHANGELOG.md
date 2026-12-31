@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Secondary y-axes for `XYGraph` (#29): an `XYGraph` overload with a `secondaryYAxes` parameter displays any
+  number of additional y-axes on the left or right of the plot area, and `WithSecondaryYAxis` draws plots against one
+  of them. A `ZoomPanTransform` maps the zoom and pan gestures of the primary y-axis to each secondary y-axis, with
+  `ZoomPanTransform.OneToOne` and `ZoomPanTransform.Locked` provided. This API is experimental.
+
 ## [0.13.0]
 
 ### Added
