@@ -1,4 +1,5 @@
 @file:Suppress("TooManyFunctions") // expected
+@file:OptIn(ExperimentalKoalaPlotApi::class)
 
 package io.github.koalaplot.core.xygraph
 
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -20,16 +23,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.SubcomposeMeasureScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import io.github.koalaplot.core.gestures.GestureConfig
 import io.github.koalaplot.core.style.LineStyle
 import io.github.koalaplot.core.util.Deg2Rad
+import io.github.koalaplot.core.util.ExperimentalKoalaPlotApi
 import io.github.koalaplot.core.util.Vector
 import io.github.koalaplot.core.util.length
 import io.github.koalaplot.core.util.lineDistance
@@ -54,6 +60,8 @@ import kotlin.math.sin
  * scope provides the context of the graph's axes and allows for the conversion between data
  * coordinates and screen coordinates, which is necessary for plotting data.
  *
+ * To display additional y-axes, use the [XYGraph] overload that takes `secondaryYAxes`.
+ *
  * @param X The data type for the x-axis.
  * @param Y The data type for the y-axis.
  * @param xAxisModel The [AxisModel] for the x-axis, which controls the range, coordinate transformation, and tick marks.
@@ -71,13 +79,88 @@ import kotlin.math.sin
  * @param content The composable content to be displayed within the graph, which typically
  * includes one or more plot types like [io.github.koalaplot.core.line.LinePlot] or [io.github.koalaplot.core.line.AreaPlot].
  */
-@Suppress("LongMethod") // expected
 @Composable
 public fun <X, Y> XYGraph(
     xAxisModel: AxisModel<X>,
     yAxisModel: AxisModel<Y>,
     xAxisContent: AxisContent<X>,
     yAxisContent: AxisContent<Y>,
+    modifier: Modifier = Modifier,
+    gridStyle: GridStyle = rememberGridStyle(),
+    gestureConfig: GestureConfig = GestureConfig(),
+    onPointerEvent: (XYGraphPointerEventScope<X, Y>.(PointerEvent) -> Unit)? = null,
+    content: @Composable XYGraphScope<X, Y>.() -> Unit,
+) {
+    XYGraph(
+        xAxisModel = xAxisModel,
+        yAxisModel = yAxisModel,
+        xAxisContent = xAxisContent,
+        yAxisContent = yAxisContent,
+        secondaryYAxes = emptyList(),
+        modifier = modifier,
+        gridStyle = gridStyle,
+        gestureConfig = gestureConfig,
+        onPointerEvent = onPointerEvent,
+        content = content,
+    )
+}
+
+/**
+ * A composable that lays out a chart consisting of an x-axis, a primary y-axis, any number of secondary y-axes, a grid,
+ * and plot content.
+ *
+ * This overload of [XYGraph] adds [secondaryYAxes], for plots that share the x-axis but need their own y-axis scale,
+ * e.g. a bar plot of quantities on the primary y-axis and a line plot of amounts on a secondary y-axis. Plots are
+ * drawn against the primary y-axis by default. Wrap plots in [WithSecondaryYAxis] to draw them against a secondary
+ * y-axis instead:
+ *
+ * ```
+ * val amountAxis = rememberSecondaryYAxis(rememberFloatLinearAxisModel(0f..5000f), amountAxisContent)
+ *
+ * XYGraph(xAxisModel, yAxisModel, xAxisContent, yAxisContent, secondaryYAxes = listOf(amountAxis)) {
+ *     VerticalBarPlot(quantities)
+ *     WithSecondaryYAxis(amountAxis) {
+ *         LinePlot(amounts)
+ *     }
+ * }
+ * ```
+ *
+ * Each secondary y-axis is displayed with its axis line, labels, and title on the side given by
+ * [SecondaryYAxis.side]. Axes on the same side are stacked outward from the plot area, the primary y-axis being
+ * closest to the plot area on the left. The grid follows the primary axes. Zoom and pan gestures on the y-axis are
+ * applied to the primary y-axis and, through their [SecondaryYAxis.zoomPanTransform], to the secondary y-axes.
+ *
+ * See the other [XYGraph] overload for a description of the layout process.
+ *
+ * @param X The data type for the x-axis.
+ * @param Y The data type for the primary y-axis.
+ * @param xAxisModel The [AxisModel] for the x-axis, which controls the range, coordinate transformation, and tick marks.
+ * @param yAxisModel The [AxisModel] for the primary y-axis, which controls the range, coordinate transformation, and
+ * tick marks.
+ * @param xAxisContent The content for the x-axis, including the title and labels.
+ * See [AxisContent].
+ * @param yAxisContent The content for the primary y-axis, including the title and labels.
+ * See [AxisContent].
+ * @param secondaryYAxes The secondary y-axes of the graph. See [SecondaryYAxis].
+ * @param modifier The modifier to be applied to the graph.
+ * @param gridStyle The styling for the major and minor grid lines. See [GridStyle].
+ * @param gestureConfig Configuration for pan and zoom gestures. See [GestureConfig].
+ * @param onPointerEvent A callback that is invoked when a pointer event occurs within the plot
+ * area. The [XYGraphPointerEventScope] provides a `scale` function to convert from screen to
+ * data coordinates of the x-axis and of the primary y-axis.
+ * @param content The composable content to be displayed within the graph, which typically
+ * includes one or more plot types like [io.github.koalaplot.core.line.LinePlot] or [io.github.koalaplot.core.line.AreaPlot],
+ * and [WithSecondaryYAxis] for plots drawn against a secondary y-axis.
+ */
+@ExperimentalKoalaPlotApi
+@Suppress("LongMethod", "LongParameterList") // expected
+@Composable
+public fun <X, Y> XYGraph(
+    xAxisModel: AxisModel<X>,
+    yAxisModel: AxisModel<Y>,
+    xAxisContent: AxisContent<X>,
+    yAxisContent: AxisContent<Y>,
+    secondaryYAxes: List<SecondaryYAxis<*>>,
     modifier: Modifier = Modifier,
     gridStyle: GridStyle = rememberGridStyle(),
     gestureConfig: GestureConfig = GestureConfig(),
@@ -108,18 +191,16 @@ public fun <X, Y> XYGraph(
                 (constraints.maxWidth - -yAxisTitleMeasurable.maxIntrinsicWidth(constraints.maxHeight)).toDp(),
             )
 
-        val yAxis =
-            AxisDelegate.createVerticalAxis(
-                yAxisModel,
-                yAxisContent.style,
-                (constraints.maxHeight - -xAxisTitleMeasurable.maxIntrinsicHeight(constraints.maxWidth)).toDp(),
-            )
+        val yAxisLength = (constraints.maxHeight - -xAxisTitleMeasurable.maxIntrinsicHeight(constraints.maxWidth)).toDp()
+        val yAxis = AxisDelegate.createVerticalAxis(yAxisModel, yAxisContent.style, yAxisLength)
+        val secondaryYAxisDelegates = secondaryYAxes.map { it.createAxisDelegate(yAxisLength) }
 
         val xAxisMeasurable = subcompose("xaxis") { Axis(xAxis) }[0]
         val yAxisMeasurable = subcompose("yaxis") { Axis(yAxis) }[0]
 
         val chartMeasurable =
             subcompose("chart") {
+                val currentSecondaryYAxes by rememberUpdatedState(secondaryYAxes.gestureTargets(yAxisModel))
                 val panZoomModifier =
                     if (gestureConfig.gesturesEnabled) {
                         Modifier.onGestureInput(
@@ -130,16 +211,23 @@ public fun <X, Y> XYGraph(
                                 val normalizedCentroid = centroid.normalizeCentroid(size)
                                 zoomAxis(xAxisModel, size.width, normalizedCentroid.x, zoom.x)
                                 zoomAxis(yAxisModel, size.height, normalizedCentroid.y, zoom.y)
+                                currentSecondaryYAxes.forEach {
+                                    it.zoom(zoom.y, zoomPivot(size.height, normalizedCentroid.y))
+                                }
                             },
                             onPanChange = { size, pan ->
                                 val normalizedPan = pan.normalizePan()
                                 val xPanChanged = panAxis(xAxisModel, size.width, normalizedPan.x)
                                 val yPanChanged = panAxis(yAxisModel, size.height, normalizedPan.y)
+                                // map before any so that every secondary y-axis is panned
+                                val secondaryYPanChanged = currentSecondaryYAxes
+                                    .map { it.pan(normalizedPan.y / size.height.toFloat()) }
+                                    .any { it }
 
                                 val allowXPanConsumption =
                                     xPanChanged && gestureConfig.panXConsumptionEnabled
                                 val allowYPanConsumption =
-                                    yPanChanged && gestureConfig.panYConsumptionEnabled
+                                    (yPanChanged || secondaryYPanChanged) && gestureConfig.panYConsumptionEnabled
 
                                 return@onGestureInput allowXPanConsumption || allowYPanConsumption
                             },
@@ -161,6 +249,7 @@ public fun <X, Y> XYGraph(
                             yAxisModel,
                             xAxis,
                             yAxis,
+                            secondaryYAxisDelegates.associate { it.axis to it.delegate },
                         )
                     chartScope.content()
                 }
@@ -180,6 +269,12 @@ public fun <X, Y> XYGraph(
         val xAxisLabelMeasurables = axisLabels("xAxisLabels", xAxis, xAxisContent)
         val yAxisLabelMeasurables = axisLabels("yAxisLabels", yAxis, yAxisContent)
 
+        val primaryYAxisMeasurables =
+            VerticalAxisMeasurables(yAxis, YAxisSide.Left, yAxisMeasurable, yAxisLabelMeasurables, yAxisTitleMeasurable)
+        val secondaryYAxisMeasurables = secondaryYAxisDelegates.mapIndexed { index, delegate ->
+            with(delegate) { subcomposeMeasurables("secondaryYAxis $index") }
+        }
+
         val measurablesMap =
             Measurables(
                 gridMeasurable[0],
@@ -187,15 +282,37 @@ public fun <X, Y> XYGraph(
                 xAxisMeasurable,
                 xAxisLabelMeasurables,
                 xAxisTitleMeasurable,
-                yAxisMeasurable,
-                yAxisLabelMeasurables,
-                yAxisTitleMeasurable,
+                listOf(primaryYAxisMeasurables) + secondaryYAxisMeasurables,
             )
 
-        with(XYAxisMeasurePolicy(xAxis, yAxis)) {
+        with(XYAxisMeasurePolicy(xAxis)) {
             measure(measurablesMap, constraints)
         }
     }
+}
+
+private fun <T> SecondaryYAxis<T>.createAxisDelegate(length: Dp): SecondaryYAxisDelegate<T> =
+    SecondaryYAxisDelegate(this, AxisDelegate.createVerticalAxis(model, content.style, length))
+
+/**
+ * A secondary y-axis with the [AxisDelegate] created from it, keeping their data types consistent.
+ */
+private class SecondaryYAxisDelegate<T>(
+    val axis: SecondaryYAxis<T>,
+    val delegate: AxisDelegate<T>,
+) {
+    /**
+     * Subcomposes the axis line, labels, and title of the secondary y-axis.
+     */
+    fun SubcomposeMeasureScope.subcomposeMeasurables(id: String): VerticalAxisMeasurables = VerticalAxisMeasurables(
+        delegate = delegate,
+        side = axis.side,
+        axis = subcompose("$id axis") { Axis(delegate, mirrored = axis.side == YAxisSide.Right) }[0],
+        labels = axisLabels("$id labels", delegate, axis.content),
+        title = subcompose("$id title") {
+            Box(modifier = Modifier.fillMaxHeight()) { axis.content.title() }
+        }[0],
+    )
 }
 
 private fun <T> SubcomposeMeasureScope.axisLabels(
@@ -265,9 +382,17 @@ private fun <T> zoomAxis(
     centroid: Float,
     zoom: Float,
 ) {
-    val pivot = centroid / length.toFloat()
-    axis.zoom(zoom, pivot.coerceIn(0f, 1f))
+    axis.zoom(zoom, zoomPivot(length, centroid))
 }
+
+/**
+ * Converts the [centroid] of a zoom gesture, in pixels along an axis of [length] pixels, to the pivot expected by
+ * [AxisModel.zoom].
+ */
+private fun zoomPivot(
+    length: Int,
+    centroid: Float,
+): Float = (centroid / length.toFloat()).coerceIn(0f, 1f)
 
 private fun <T> panAxis(
     axis: AxisModel<T>,
@@ -294,9 +419,21 @@ private data class Measurables(
     val xAxis: Measurable,
     val xAxisLabels: List<Measurable>,
     val xAxisTitle: Measurable,
-    val yAxis: Measurable,
-    val yAxisLabels: List<Measurable>,
-    val yAxisTitle: Measurable,
+    /**
+     * The y-axes of the graph: the primary y-axis first, then the secondary y-axes in the order they were provided.
+     */
+    val yAxes: List<VerticalAxisMeasurables>,
+)
+
+/**
+ * The measurables of a vertical axis, displayed on the [side] of the plot area.
+ */
+private class VerticalAxisMeasurables(
+    val delegate: AxisDelegate<*>,
+    val side: YAxisSide,
+    val axis: Measurable,
+    val labels: List<Measurable>,
+    val title: Measurable,
 )
 
 private const val IterationLimit = 10
@@ -356,24 +493,37 @@ private fun <T> List<Measurable>.calcXAxisLabelWidthConstraints(
 }
 
 /**
+ * The horizontal space taken by a vertical axis next to the graph area: its title, its labels, and the part of the
+ * axis line and ticks that is outside the graph area.
+ */
+private data class VerticalAxisArea(
+    val side: YAxisSide,
+    val axisOffset: Int,
+    val titleWidth: Int = 0,
+    val labelAreaWidth: Int = 0,
+) {
+    val width: Int
+        get() = titleWidth + labelAreaWidth + axisOffset
+}
+
+/**
  * Class that holds the dimensions of different areas of the overall Chart to be used for computing the graph area,
  * with helper functions for recomputing the areas.
  */
 private data class ChartAreas(
     private val constraints: Constraints,
-    val yAxisOffset: Int = 0,
+    /**
+     * The areas of the y-axes, in the same order as [Measurables.yAxes].
+     */
+    val yAxisAreas: List<VerticalAxisArea>,
     val xAxisHeight: Int = 0,
     val xAxisOffset: Int = 0,
     val xAxisTitleHeight: Int = 0,
     val xAxisLabelAreaHeight: Int = 0,
-    val yAxisTitleWidth: Int = 0,
-    val yAxisLabelAreaWidth: Int = 0,
 ) {
     val graphSize: IntSize by lazy {
         IntSize(
-            (
-                constraints.maxWidth - (yAxisTitleWidth + yAxisLabelAreaWidth + yAxisOffset)
-            ).coerceAtLeast(0),
+            (constraints.maxWidth - yAxisAreas.sumOf { it.width }).coerceAtLeast(0),
             (
                 constraints.maxHeight -
                     (xAxisTitleHeight + xAxisLabelAreaHeight + xAxisHeight - xAxisOffset)
@@ -386,7 +536,7 @@ private data class ChartAreas(
      */
     val graphArea: IntRect by lazy {
         IntRect(
-            IntOffset(yAxisTitleWidth + yAxisLabelAreaWidth + yAxisOffset, 0),
+            IntOffset(yAxisAreas.filter { it.side == YAxisSide.Left }.sumOf { it.width }, 0),
             graphSize,
         )
     }
@@ -425,53 +575,64 @@ private data class ChartAreas(
     }
 
     /**
-     * Returns a copy of this ChartAreas after setting the [yAxisLabelAreaWidth]
-     * based on the y-axis labels and their rotation angle.
+     * Returns a copy of this ChartAreas after setting the [VerticalAxisArea.titleWidth] of each y-axis.
      */
-    fun withComputedYAxisLabelAreas(
-        yAxisLabels: List<Measurable>,
-        rotation: Int,
-    ): ChartAreas {
-        val yAxisLabelAreas =
-            yAxisLabels.map {
-                val width = it.maxIntrinsicWidth(graphSize.height / yAxisLabels.size)
+    fun withComputedYAxisTitleAreas(yAxes: List<VerticalAxisMeasurables>): ChartAreas = copy(
+        yAxisAreas = yAxisAreas.mapIndexed { index, area ->
+            area.copy(titleWidth = yAxes[index].title.maxIntrinsicWidth(graphSize.height))
+        },
+    )
+
+    /**
+     * Returns a copy of this ChartAreas after setting the [VerticalAxisArea.labelAreaWidth] of each y-axis
+     * based on its labels and their rotation angle.
+     */
+    fun withComputedYAxisLabelAreas(yAxes: List<VerticalAxisMeasurables>): ChartAreas = copy(
+        yAxisAreas = yAxisAreas.mapIndexed { index, area ->
+            area.copy(labelAreaWidth = yAxes[index].labelAreaWidth(graphSize.height))
+        },
+    )
+
+    private fun VerticalAxisMeasurables.labelAreaWidth(graphHeight: Int): Int {
+        val labelAreas =
+            labels.map {
+                val width = it.maxIntrinsicWidth(graphHeight / labels.size)
 
                 RotatedComposableAreaDelegate(
                     IntSize(width, it.maxIntrinsicHeight(width)),
-                    rotation.toFloat(),
+                    delegate.style.labelRotation.toFloat(),
                 )
             }
 
-        return copy(yAxisLabelAreaWidth = yAxisLabelAreas.maxOfOrNull { it.width } ?: 0)
+        return labelAreas.maxOfOrNull { it.width } ?: 0
     }
 }
 
-private fun <X, Y> Density.optimizeGraphSize(
+private fun <X> Density.optimizeGraphSize(
     constraints: Constraints,
     m: Measurables,
     xAxis: AxisDelegate<X>,
-    yAxis: AxisDelegate<Y>,
 ): ChartAreas {
     var iterations = 0
     var oldSize: IntSize
 
     val xAxisHeight = xAxis.thicknessDp.roundToPx()
     val xAxisOffset = xAxis.axisOffset.roundToPx()
-    val yAxisOffset = yAxis.axisOffset.roundToPx()
-    var chartAreas = ChartAreas(constraints, yAxisOffset, xAxisHeight, xAxisOffset)
+    val yAxisAreas = m.yAxes.map { VerticalAxisArea(it.side, it.delegate.axisOffset.roundToPx()) }
+    var chartAreas = ChartAreas(constraints, yAxisAreas, xAxisHeight, xAxisOffset)
 
     do {
         oldSize = chartAreas.graphSize
 
+        // The x-axis and y-axis titles are all computed from the graph size of the previous iteration
         chartAreas =
-            chartAreas.copy(
-                xAxisTitleHeight = m.xAxisTitle.maxIntrinsicHeight(chartAreas.graphSize.width),
-                yAxisTitleWidth = m.yAxisTitle.maxIntrinsicWidth(chartAreas.graphSize.height),
-            )
+            chartAreas
+                .withComputedYAxisTitleAreas(m.yAxes)
+                .copy(xAxisTitleHeight = m.xAxisTitle.maxIntrinsicHeight(chartAreas.graphSize.width))
 
         chartAreas =
             chartAreas.withComputedXAxisLabelAreas(m.xAxisLabels, xAxis.style.labelRotation)
-        chartAreas = chartAreas.withComputedYAxisLabelAreas(m.yAxisLabels, yAxis.style.labelRotation)
+        chartAreas = chartAreas.withComputedYAxisLabelAreas(m.yAxes)
 
         iterations++
     } while (iterations < IterationLimit &&
@@ -481,25 +642,21 @@ private fun <X, Y> Density.optimizeGraphSize(
     return chartAreas
 }
 
-private class XYAxisMeasurePolicy<X, Y>(
+private class XYAxisMeasurePolicy<X>(
     val xAxis: AxisDelegate<X>,
-    val yAxis: AxisDelegate<Y>,
 ) {
     fun MeasureScope.measure(
         m: Measurables,
         constraints: Constraints,
     ): MeasureResult {
-        val chartAreas = optimizeGraphSize(constraints, m, xAxis, yAxis)
+        val chartAreas = optimizeGraphSize(constraints, m, xAxis)
 
-        val yAxisLabelPlaceableDelegates = createYAxisRotatedPlaceableDelegates(m, chartAreas)
+        val yAxisPlaceables = measureYAxes(m, chartAreas)
 
         val xAxisPlaceable = m.xAxis.measure(Constraints.fixedWidth(chartAreas.graphSize.width))
         val xAxisTitlePlaceable = m.xAxisTitle.measure(Constraints(maxWidth = chartAreas.graphSize.width))
 
         val xAxisLabelPlaceableDelegates = createXAxisRotatedPlaceableDelegates(m, chartAreas)
-
-        val yAxisTitlePlaceable = m.yAxisTitle.measure(Constraints(maxHeight = chartAreas.graphSize.height))
-        val yAxisPlaceable = m.yAxis.measure(Constraints.fixedHeight(chartAreas.graphSize.height))
 
         return layout(constraints.maxWidth, constraints.maxHeight) {
             m.grid.measure(Constraints.fixed(chartAreas.graphSize.width, chartAreas.graphSize.height)).place(
@@ -532,53 +689,52 @@ private class XYAxisMeasurePolicy<X, Y>(
                 }
             }
 
-            yAxisTitlePlaceable.place(
-                chartAreas.graphArea.left -
-                    yAxis.axisOffset.roundToPx() -
-                    chartAreas.yAxisLabelAreaWidth -
-                    yAxisTitlePlaceable.width,
-                chartAreas.graphArea.top + chartAreas.graphArea.height / 2 - yAxisTitlePlaceable.height / 2,
-            )
-
-            yAxisLabelPlaceableDelegates.forEachIndexed { index, placeable ->
-                @Suppress("MagicNumber")
-                val anchor =
-                    if (yAxis.style.labelRotation == 90) {
-                        AnchorPoint.BottomCenter
-                    } else {
-                        AnchorPoint.RightMiddle
-                    }
-
-                with(placeable) {
-                    place(
-                        chartAreas.graphArea.left - yAxis.axisOffset.roundToPx(),
-                        (
-                            chartAreas.graphArea.bottom -
-                                yAxis.majorTickOffsets[index] *
-                                chartAreas.graphArea.height
-                        ).toInt(),
-                        anchor,
-                    )
-                }
-            }
+            yAxisPlaceables.forEach { with(it) { placeTitleAndLabels(chartAreas.graphArea) } }
 
             m.chart
                 .measure(Constraints.fixed(chartAreas.graphArea.width, chartAreas.graphArea.height))
                 .place(chartAreas.graphArea.left, chartAreas.graphArea.top)
 
-            yAxisPlaceable.place(chartAreas.graphArea.left - yAxis.axisOffset.roundToPx(), chartAreas.graphArea.top)
+            yAxisPlaceables.forEach { with(it) { placeAxis(chartAreas.graphArea) } }
             xAxisPlaceable.place(chartAreas.graphArea.left, chartAreas.graphArea.bottom - xAxis.axisOffset.roundToPx())
         }
     }
 
-    private fun createYAxisRotatedPlaceableDelegates(
+    /**
+     * Measures the y-axes and computes the position of their axis lines. Axes on the same side of the graph area are
+     * placed outward from the graph area in the order of [Measurables.yAxes].
+     */
+    private fun MeasureScope.measureYAxes(
         m: Measurables,
         chartAreas: ChartAreas,
-    ) = m.yAxisLabels.map {
-        RotatedPlaceableDelegate(
-            it.measure(Constraints(maxHeight = chartAreas.graphSize.height / m.yAxisLabels.size)),
-            -yAxis.style.labelRotation.toFloat(),
-        )
+    ): List<VerticalAxisPlaceables> {
+        var leftEdge = chartAreas.graphArea.left
+        var rightEdge = chartAreas.graphArea.right
+
+        return m.yAxes.mapIndexed { index, yAxis ->
+            val area = chartAreas.yAxisAreas[index]
+            val edge =
+                if (yAxis.side == YAxisSide.Left) {
+                    leftEdge.also { leftEdge -= area.width }
+                } else {
+                    rightEdge.also { rightEdge += area.width }
+                }
+
+            VerticalAxisPlaceables(
+                delegate = yAxis.delegate,
+                edge = edge,
+                area = area,
+                axis = yAxis.axis.measure(Constraints.fixedHeight(chartAreas.graphSize.height)),
+                labels = yAxis.labels.map {
+                    RotatedPlaceableDelegate(
+                        it.measure(Constraints(maxHeight = chartAreas.graphSize.height / yAxis.labels.size)),
+                        -yAxis.delegate.style.labelRotation
+                            .toFloat(),
+                    )
+                },
+                title = yAxis.title.measure(Constraints(maxHeight = chartAreas.graphSize.height)),
+            )
+        }
     }
 
     private fun createXAxisRotatedPlaceableDelegates(
@@ -597,6 +753,60 @@ private class XYAxisMeasurePolicy<X, Y>(
             }
     } else {
         listOf()
+    }
+}
+
+/**
+ * The measured axis line, labels, and title of a vertical axis, with the position of its axis line.
+ *
+ * A vertical axis on the left of the graph area is laid out from its axis line leftward: the part of the axis line
+ * and ticks outside the graph area, the labels, then the title. A vertical axis on the right is its mirror image.
+ *
+ * @param delegate The axis.
+ * @param edge The horizontal position of the axis line, in the coordinates of the chart.
+ * @param area The horizontal space taken by the axis next to the graph area.
+ */
+private class VerticalAxisPlaceables(
+    val delegate: AxisDelegate<*>,
+    val edge: Int,
+    val area: VerticalAxisArea,
+    val axis: Placeable,
+    val labels: List<RotatedPlaceableDelegate>,
+    val title: Placeable,
+) {
+    private val side: YAxisSide
+        get() = area.side
+
+    fun Placeable.PlacementScope.placeTitleAndLabels(graphArea: IntRect) {
+        val titleX =
+            if (side == YAxisSide.Left) {
+                edge - area.axisOffset - area.labelAreaWidth - title.width
+            } else {
+                edge + area.axisOffset + area.labelAreaWidth
+            }
+        title.place(titleX, graphArea.top + graphArea.height / 2 - title.height / 2)
+
+        @Suppress("MagicNumber")
+        val anchor =
+            when {
+                side == YAxisSide.Left && delegate.style.labelRotation == 90 -> AnchorPoint.BottomCenter
+                side == YAxisSide.Left -> AnchorPoint.RightMiddle
+                delegate.style.labelRotation == 90 -> AnchorPoint.TopCenter
+                else -> AnchorPoint.LeftMiddle
+            }
+        val labelX = if (side == YAxisSide.Left) edge - area.axisOffset else edge + area.axisOffset
+
+        labels.forEachIndexed { index, label ->
+            with(label) {
+                place(labelX, (graphArea.bottom - delegate.majorTickOffsets[index] * graphArea.height).toInt(), anchor)
+            }
+        }
+    }
+
+    fun Placeable.PlacementScope.placeAxis(graphArea: IntRect) {
+        // A right axis is drawn mirrored, so the part of its width that is inside the graph area is on its left
+        val axisX = if (side == YAxisSide.Left) edge - area.axisOffset else edge + area.axisOffset - axis.width
+        axis.place(axisX, graphArea.top)
     }
 }
 
@@ -621,11 +831,16 @@ public interface XYGraphScope<X, Y> {
     )
 }
 
-private class XYGraphScopeImpl<X, Y>(
+/**
+ * The [XYGraphScope] of an [XYGraph], which also holds the [AxisState] of each of its secondary y-axes for
+ * [WithSecondaryYAxis].
+ */
+internal class XYGraphScopeImpl<X, Y>(
     override val xAxisModel: AxisModel<X>,
     override val yAxisModel: AxisModel<Y>,
     override val xAxisState: AxisState,
     override val yAxisState: AxisState,
+    val secondaryYAxisStates: Map<SecondaryYAxis<*>, AxisState> = emptyMap(),
 ) : XYGraphScope<X, Y>
 
 @Composable
